@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEGODETECT — Image Steganography Analyzer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="page">
+    <!-- Minimal Header -->
+    <header class="header">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+          <path d="M14 2.5L4.5 6.8V13.8C4.5 19.9 8.6 25.1 14 26.5C19.4 25.1 23.5 19.9 23.5 13.8V6.8L14 2.5Z"
+                stroke="#60a5fa" stroke-width="1.8" />
+          <circle cx="14" cy="14" r="3.2" fill="#60a5fa" />
+        </svg>
+        <span class="brand-name">STEGODETECT</span>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btnCompareNav" class="btn btn-ghost hidden">
+          Compare (<span id="compareCount">0</span>)
+        </button>
+        <button type="button" id="btnExportCsv" class="btn btn-ghost hidden">Download CSV</button>
+        <button type="button" id="btnExportPdf" class="btn btn-primary hidden">Download PDF</button>
+      </div>
+    </header>
+
+    <!-- Upload Area (Full hero when empty, compact bar once images exist) -->
+    <section id="uploadSection" class="card upload-card">
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button"
+           aria-label="Drop images here or click to choose files">
+        <p class="drop-heading">Drop images here, or <span class="link-accent">choose files</span></p>
+        <p class="drop-sub">Supports {{ supported_formats }} up to 20 MB each</p>
+        <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple hidden />
+      </div>
+
+      <div class="upload-footer">
+        {% if has_sample %}
+        <button type="button" id="btnAnalyzeSample" class="btn-link">Try with sample image</button>
+        {% endif %}
+        <span id="statusText" class="status-note"></span>
+      </div>
+
+      <div id="uploadFeedback" class="notice hidden" role="alert"></div>
+    </section>
+
+    <!-- Session Image Strip (shown once 1+ images are analyzed) -->
+    <section id="queueSection" class="queue-bar hidden">
+      <div class="queue-top">
+        <span class="queue-label">Analyzed images (<span id="queueCount">0</span>)</span>
+        <div class="queue-controls">
+          <button type="button" id="btnAddMore" class="btn btn-ghost btn-sm">+ Add images</button>
+          <button type="button" id="btnSelectAllCompare" class="btn-link hidden">Select all to compare</button>
+        </div>
+      </div>
+      <div id="evidenceList" class="queue-chips"></div>
+    </section>
+
+    <!-- Main Analysis Area -->
+    <main id="analysisWorkspace" class="workspace hidden">
+      <!-- Top Summary: Image Info + Result + Risk Score (when detected) -->
+      <section id="verdictCard" class="card summary-card">
+        <div class="summary-left">
+          <div class="summary-title-row">
+            <h1 id="metaFilename" class="file-title">—</h1>
+            <span id="verdictBadge" class="status-pill">—</span>
+          </div>
+          <p class="file-meta">
+            <span id="metaFormat">—</span> &middot;
+            <span id="metaDimensions">—</span> &middot;
+            <span id="metaSize">—</span> &middot;
+            Reliability: <strong id="metaReliability">—</strong>
+          </p>
+          <p id="verdictSummary" class="verdict-copy">—</p>
+          <details class="hash-details">
+            <summary>File SHA-256 &amp; format notes</summary>
+            <p class="hash-line">SHA-256: <code id="metaSha256">—</code></p>
+            <p id="limitationSummary" class="lim-copy">—</p>
+            <ul id="limitationList" class="lim-list"></ul>
+          </details>
+        </div>
+
+        <!-- Shown only when steganography is detected -->
+        <div id="riskScoreBox" class="risk-box hidden" aria-live="polite">
+          <span class="risk-caption">Risk Score</span>
+          <div class="risk-value-row">
+            <span id="riskScoreValue" class="risk-number">0</span>
+            <span class="risk-max">/ 100</span>
+          </div>
+          <progress id="riskMeter" class="risk-meter" max="100" value="0"></progress>
+          <span id="riskLevelText" class="risk-level">—</span>
+        </div>
+      </section>
+
+      <!-- Simple Tabs -->
+      <nav class="tabs" role="tablist" aria-label="Analysis views">
+        <button type="button" class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+          Preview &amp; Checks
+        </button>
+        <button type="button" class="tab-btn" data-tab="channels" role="tab" aria-selected="false">
+          RGB &amp; LSB Stats
+        </button>
+        <button type="button" class="tab-btn" data-tab="plots" role="tab" aria-selected="false">
+          Histograms &amp; Chi-Square
+        </button>
+        <button type="button" class="tab-btn" data-tab="compare" role="tab" aria-selected="false">
+          Compare
+        </button>
+      </nav>
+
+      <!-- Tab 1: Preview & Transparent Checks -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="card">
+          <div class="card-head">
+            <h2>Image &amp; LSB Bit-Plane</h2>
+            <div class="inline-control">
+              <label for="lsbChannelSelect">Plane:</label>
+              <select id="lsbChannelSelect" class="select">
+                <option value="all">All RGB</option>
+                <option value="Red">Red</option>
+                <option value="Green">Green</option>
+                <option value="Blue">Blue</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="preview-grid">
+            <figure class="preview-item">
+              <img id="imgOriginalPreview" alt="Uploaded image preview" />
+              <figcaption>Original image</figcaption>
+            </figure>
+            <figure class="preview-item">
+              <img id="imgLsbPreview" alt="Extracted LSB bit-plane" />
+              <figcaption id="lsbCaption">LSB bit-plane (amplified)</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>How this assessment was made</h2>
+            <span class="muted-note">Raw spatial index: <strong id="verdictRawScore">—</strong> &middot; Confidence: <strong id="verdictConfidence">—</strong></span>
+          </div>
+          <div class="table-wrap">
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Measured</th>
+                  <th>Points</th>
+                  <th>Status</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody id="indicatorsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Overall & Individual RGB Stats -->
+      <section id="tab-channels" class="tab-panel">
+        <div id="channelCardsGrid" class="stats-grid"></div>
+      </section>
+
+      <!-- Tab 3: Histograms & Chi-Square Plots -->
+      <section id="tab-plots" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>RGB Intensity Histogram</h2>
+            <div class="seg-group" role="group" aria-label="Histogram layout">
+              <button type="button" class="seg-btn active" data-hist-mode="combined">Combined</button>
+              <button type="button" class="seg-btn" data-hist-mode="split">Split R / G / B</button>
+            </div>
+          </div>
+          <div class="plot-box">
+            <img id="imgHistogramPlot" alt="RGB Pixel Intensity Histogram" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>LSB Distribution &amp; Sequential Chi-Square</h2>
+          </div>
+          <div class="plot-box">
+            <img id="imgChiPlot" alt="LSB Distribution and Sequential Chi-Square Profile" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Multi-Image Comparison -->
+      <section id="tab-compare" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Compare Multiple Images</h2>
+            <div class="inline-actions">
+              <button type="button" id="btnExportCompareCsv" class="btn btn-ghost btn-sm" disabled>Comparison CSV</button>
+              <button type="button" id="btnExportComparePdf" class="btn btn-primary btn-sm" disabled>Comparison PDF</button>
+            </div>
+          </div>
+
+          <p id="compareEmptyNotice" class="empty-note">
+            Check two or more images in the bar above to compare their statistics, LSB balance, Chi-Square p-values, and risk scores.
+          </p>
+
+          <div id="compareResultsWrap" class="hidden">
+            <div class="plot-box compare-plot">
+              <img id="imgCompareChart" alt="Multi-image comparison chart" />
+            </div>
+            <div class="table-wrap">
+              <table class="clean-table">
+                <thead>
+                  <tr>
+                    <th>Image</th>
+                    <th>Format</th>
+                    <th>Result</th>
+                    <th>Risk</th>
+                    <th>Mean / Std</th>
+                    <th>Min / Max</th>
+                    <th>LSB 0% / 1%</th>
+                    <th>LSB Dev</th>
+                    <th>Max Chi2 p</th>
+                    <th>Delta</th>
+                  </tr>
+                </thead>
+                <tbody id="compareTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

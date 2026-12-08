@@ -2,8 +2,6 @@
  
 A web-based image steganography detection tool. It analyses images for hidden data using Least Significant Bit (LSB) analysis and Chi-Square steganalysis, then gives a clear 0–100 Risk Score with the evidence behind it.
  
-Built as a 15-day project for the Labmentix Cybersecurity Training Program (Domain: Cryptography).
- 
 ## Features
  
 - Secure upload for PNG, JPG, JPEG, WebP and BMP files (up to 20 MB each)

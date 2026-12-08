@@ -149,6 +149,7 @@ Tests cover supported formats, invalid uploads, full and partial LSB embedding, 
 - EOF and metadata (EXIF / PNG chunk) scanning
 - RS steganalysis for smaller payloads
 - Optional extraction of plain-text LSB payloads
+- Machine Learning: train a classifier on the extracted LSB and Chi-Square features so the tool can learn to tell clean and stego images apart.
  
 ## References
  
